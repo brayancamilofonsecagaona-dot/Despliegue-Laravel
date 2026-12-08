@@ -43,8 +43,8 @@ class UserSecurityTest extends TestCase
     public static function valoresLimite(): array
     {
         return [
-            'CP-05: 7 caracteres' => ['Abc1234', false],
-            'CP-06: 8 caracteres' => ['Bbcd1234', true],
+            'cp-05: 7 caracteres' => ['Abc1234', false],
+            'cp-06: 8 caracteres' => ['Bbcd1234', true],
         ];
     }
 }
