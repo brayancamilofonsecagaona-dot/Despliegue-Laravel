@@ -34,7 +34,7 @@ class RegistroTest extends TestCase
     {
         $response = $this->post('/registro', $this->datosValidos(['email' => 'Ana@Correo.COM']));
 
-        $response->assertRedirect(route('register'));
+        $response->assertRedirect(route('login'));
         $response->assertSessionHas('status');
         $this->assertDatabaseHas('users', ['email' => 'ana@correo.com']);
     }

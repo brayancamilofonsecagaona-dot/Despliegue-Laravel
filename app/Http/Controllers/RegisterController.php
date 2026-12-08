@@ -22,7 +22,7 @@ class RegisterController extends Controller
         ]);
 
         return redirect()
-            ->route('register')
+            ->route('login')
             ->with('status', '¡Cuenta creada con éxito! Ya puedes iniciar sesión.'); // CA-01.6
     }
 }
