@@ -5,31 +5,35 @@ namespace Tests\Feature;
 use App\Models\Tarea;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class TareaReglasTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function datos(array $extra = []): array
+    private function datos(array $cambios = []): array
     {
         return array_merge([
-            'titulo'       => 'Entregar informe',
-            'descripcion'  => 'Informe final del sprint',
-            'estado'       => 'pendiente',
+            'titulo' => 'Entregar informe',
+            'descripcion' => 'Informe final del sprint',
+            'estado' => 'pendiente',
             'fecha_inicio' => '2026-12-10',
             'fecha_limite' => '2026-12-12',
-        ], $extra);
+        ], $cambios);
     }
 
-    // CA-01 (positivo): crear con los cinco campos
+    // CA-01
     public function test_crea_tarea_con_los_cinco_campos(): void
     {
+        // Arrange
         $user = User::factory()->create();
 
-        $this->actingAs($user)->post(route('tareas.store'), $this->datos())
-            ->assertRedirect(route('tareas.index'));
+        // Act
+        $respuesta = $this->actingAs($user)->post(route('tareas.store'), $this->datos());
 
+        // Assert
+        $respuesta->assertRedirect(route('tareas.index'));
         $this->assertDatabaseHas('tareas', [
             'user_id' => $user->id,
             'titulo' => 'Entregar informe',
@@ -38,66 +42,69 @@ class TareaReglasTest extends TestCase
         ]);
     }
 
-    // CA-02 (negativo): fecha fin anterior al inicio -> rama falsa
-    public function test_rechaza_fecha_fin_anterior_al_inicio(): void
+    // CA-02 y CA-11
+    public function test_rechaza_fecha_fin_anterior_al_inicio_con_un_mensaje_claro(): void
     {
+        // Arrange
         $user = User::factory()->create();
+        $datos = $this->datos(['fecha_inicio' => '2026-12-12', 'fecha_limite' => '2026-12-10']);
 
-        $this->actingAs($user)
-            ->post(route('tareas.store'), $this->datos(['fecha_inicio' => '2026-12-12', 'fecha_limite' => '2026-12-10']))
-            ->assertSessionHasErrors('fecha_limite');
+        // Act
+        $respuesta = $this->actingAs($user)->post(route('tareas.store'), $datos);
 
+        // Assert
+        $respuesta->assertSessionHasErrors(['fecha_limite' => 'La fecha de fin no puede ser anterior a la fecha de inicio.']);
         $this->assertDatabaseCount('tareas', 0);
     }
 
-    // CA-02 (límite): fin igual al inicio -> rama verdadera
+    // CA-02 (valor límite)
     public function test_acepta_fecha_fin_igual_al_inicio(): void
     {
+        // Arrange
         $user = User::factory()->create();
+        $datos = $this->datos(['fecha_inicio' => '2026-12-10', 'fecha_limite' => '2026-12-10']);
 
-        $this->actingAs($user)
-            ->post(route('tareas.store'), $this->datos(['fecha_inicio' => '2026-12-10', 'fecha_limite' => '2026-12-10']))
-            ->assertSessionHasNoErrors();
+        // Act
+        $respuesta = $this->actingAs($user)->post(route('tareas.store'), $datos);
 
+        // Assert
+        $respuesta->assertSessionHasNoErrors();
         $this->assertDatabaseCount('tareas', 1);
     }
 
-    // CA-02 / CA-11: obligatorios
+    // CA-02 y CA-11
     public function test_exige_nombre_y_fechas(): void
     {
+        // Arrange
         $user = User::factory()->create();
+        $datos = $this->datos(['titulo' => '', 'fecha_inicio' => '', 'fecha_limite' => '']);
 
-        $this->actingAs($user)
-            ->post(route('tareas.store'), $this->datos(['titulo' => '', 'fecha_inicio' => '', 'fecha_limite' => '']))
-            ->assertSessionHasErrors(['titulo', 'fecha_inicio', 'fecha_limite']);
+        // Act
+        $respuesta = $this->actingAs($user)->post(route('tareas.store'), $datos);
+
+        // Assert
+        $respuesta->assertSessionHasErrors(['titulo', 'fecha_inicio', 'fecha_limite']);
     }
 
-    // CA-11: el mensaje explica qué corregir
-    public function test_mensaje_de_fechas_invertidas_explica_el_error(): void
-    {
-        $user = User::factory()->create();
-
-        $this->actingAs($user)
-            ->post(route('tareas.store'), $this->datos(['fecha_inicio' => '2026-12-12', 'fecha_limite' => '2026-12-10']))
-            ->assertSessionHasErrors(['fecha_limite' => 'La fecha de fin no puede ser anterior a la fecha de inicio.']);
-    }
-
-    // CA-10: estado no permitido
+    // CA-10
     public function test_rechaza_estado_no_permitido(): void
     {
+        // Arrange
         $user = User::factory()->create();
 
-        $this->actingAs($user)
-            ->post(route('tareas.store'), $this->datos(['estado' => 'cancelada']))
-            ->assertSessionHasErrors('estado');
+        // Act
+        $respuesta = $this->actingAs($user)->post(route('tareas.store'), $this->datos(['estado' => 'cancelada']));
+
+        // Assert
+        $respuesta->assertSessionHasErrors('estado');
     }
 
-    // CA-04: consultar datos completos
+    // CA-04
     public function test_muestra_los_datos_completos_de_una_tarea(): void
     {
+        // Arrange
         $user = User::factory()->create();
-        $tarea = Tarea::factory()->create([
-            'user_id' => $user->id,
+        $tarea = Tarea::factory()->for($user)->create([
             'titulo' => 'Preparar exposición',
             'descripcion' => 'Diapositivas y demo',
             'fecha_inicio' => '2026-12-01',
@@ -105,8 +112,11 @@ class TareaReglasTest extends TestCase
             'estado' => 'en_progreso',
         ]);
 
-        $this->actingAs($user)->get(route('tareas.show', $tarea))
-            ->assertOk()
+        // Act
+        $respuesta = $this->actingAs($user)->get(route('tareas.show', $tarea));
+
+        // Assert
+        $respuesta->assertOk()
             ->assertSee('Preparar exposición')
             ->assertSee('Diapositivas y demo')
             ->assertSee('01/12/2026')
@@ -114,115 +124,149 @@ class TareaReglasTest extends TestCase
             ->assertSee('En progreso');
     }
 
-    // CP-01 de la guía: usuario autenticado sin permiso -> 403
     public function test_no_puede_ver_la_tarea_de_otro_usuario(): void
     {
-        $dueno = User::factory()->create();
-        $otro = User::factory()->create();
-        $tarea = Tarea::factory()->create(['user_id' => $dueno->id]);
+        // Arrange
+        $tarea = Tarea::factory()->create();
+        $intruso = User::factory()->create();
 
-        $this->actingAs($otro)->get(route('tareas.show', $tarea))->assertForbidden();
+        // Act
+        $respuesta = $this->actingAs($intruso)->get(route('tareas.show', $tarea));
+
+        // Assert
+        $respuesta->assertForbidden();
     }
 
-    // CA-12: tarea inexistente -> 404
-    public function test_operaciones_sobre_tarea_inexistente_dan_404(): void
+    // CA-12
+    #[DataProvider('operaciones')]
+    public function test_operar_sobre_una_tarea_inexistente_da_404(string $metodo, string $ruta): void
     {
+        // Arrange
         $user = User::factory()->create();
 
-        $this->actingAs($user)->get(route('tareas.show', 9999))->assertNotFound();
-        $this->actingAs($user)->get(route('tareas.edit', 9999))->assertNotFound();
-        $this->actingAs($user)->put(route('tareas.update', 9999), $this->datos())->assertNotFound();
-        $this->actingAs($user)->delete(route('tareas.destroy', 9999))->assertNotFound();
+        // Act
+        $respuesta = $this->actingAs($user)->call($metodo, route($ruta, 9999), $this->datos());
+
+        // Assert
+        $respuesta->assertNotFound();
     }
 
-    // CA-09: visitante no gestiona tareas
+    public static function operaciones(): array
+    {
+        return [
+            'consultar' => ['GET', 'tareas.show'],
+            'editar' => ['GET', 'tareas.edit'],
+            'actualizar' => ['PUT', 'tareas.update'],
+            'eliminar' => ['DELETE', 'tareas.destroy'],
+        ];
+    }
+
+    // CA-09
     public function test_visitante_no_puede_consultar_una_tarea(): void
     {
+        // Arrange
         $tarea = Tarea::factory()->create();
 
-        $this->get(route('tareas.show', $tarea))->assertRedirect(route('login'));
+        // Act
+        $respuesta = $this->get(route('tareas.show', $tarea));
+
+        // Assert
+        $respuesta->assertRedirect(route('login'));
     }
 
-    // CA-03: aparece en cada día de su rango
+    // CA-03
     public function test_tarea_aparece_en_cada_dia_de_su_rango_en_el_calendario(): void
     {
+        // Arrange
         $user = User::factory()->create();
-        $tarea = Tarea::factory()->create([
-            'user_id' => $user->id,
+        $tarea = Tarea::factory()->for($user)->create([
             'fecha_inicio' => '2026-12-10',
             'fecha_limite' => '2026-12-12',
         ]);
 
-        $respuesta = $this->actingAs($user)
-            ->get(route('tareas.index', ['mes' => '2026-12']))
-            ->assertOk();
+        // Act
+        $respuesta = $this->actingAs($user)->get(route('tareas.index', ['mes' => '2026-12']));
 
+        // Assert
+        $respuesta->assertOk();
         $dias = collect($respuesta->viewData('semanas'))->flatten(1)
-            ->filter(fn ($d) => $d['delMes'] && collect($d['tareas'])->contains('id', $tarea->id))
-            ->count();
-
-        $this->assertSame(3, $dias);
+            ->filter(fn ($dia) => $dia['delMes'] && collect($dia['tareas'])->contains('id', $tarea->id));
+        $this->assertCount(3, $dias);
     }
 
-    // CA-03: rango que cruza de un mes a otro
-    public function test_rango_que_cruza_de_mes_se_ve_en_ambos_meses(): void
+    // CA-03
+    #[DataProvider('mesesDelRango')]
+    public function test_un_rango_que_cruza_de_mes_se_ve_en_ambos_meses(string $mes, bool $debeVerse): void
     {
+        // Arrange
         $user = User::factory()->create();
-        Tarea::factory()->create([
-            'user_id' => $user->id,
+        Tarea::factory()->for($user)->create([
             'titulo' => 'Tarea cruzada',
             'fecha_inicio' => '2026-11-29',
             'fecha_limite' => '2026-12-02',
         ]);
 
-        $this->actingAs($user)->get(route('tareas.index', ['mes' => '2026-11']))->assertSee('Tarea cruzada');
-        $this->actingAs($user)->get(route('tareas.index', ['mes' => '2026-12']))->assertSee('Tarea cruzada');
-        $this->actingAs($user)->get(route('tareas.index', ['mes' => '2027-02']))->assertDontSee('Tarea cruzada');
+        // Act
+        $respuesta = $this->actingAs($user)->get(route('tareas.index', ['mes' => $mes]));
+
+        // Assert
+        $debeVerse ? $respuesta->assertSee('Tarea cruzada') : $respuesta->assertDontSee('Tarea cruzada');
     }
 
-    // CA-06: lo editado se refleja en el listado
+    public static function mesesDelRango(): array
+    {
+        return [
+            'noviembre' => ['2026-11', true],
+            'diciembre' => ['2026-12', true],
+            'febrero' => ['2027-02', false],
+        ];
+    }
+
+    // CA-06
     public function test_los_cambios_editados_se_reflejan_en_el_listado(): void
     {
+        // Arrange
         $user = User::factory()->create();
-        $tarea = Tarea::factory()->create([
-            'user_id' => $user->id,
-            'fecha_inicio' => '2026-12-10',
-            'fecha_limite' => '2026-12-12',
-        ]);
+        $tarea = Tarea::factory()->for($user)->create(['fecha_inicio' => '2026-12-10', 'fecha_limite' => '2026-12-12']);
+        $this->actingAs($user)->put(route('tareas.update', $tarea), $this->datos(['titulo' => 'Nombre actualizado']));
 
-        $this->actingAs($user)
-            ->put(route('tareas.update', $tarea), $this->datos(['titulo' => 'Nombre actualizado']))
-            ->assertRedirect(route('tareas.index'));
+        // Act
+        $respuesta = $this->actingAs($user)->get(route('tareas.index', ['mes' => '2026-12']));
 
-        $this->actingAs($user)
-            ->get(route('tareas.index', ['mes' => '2026-12']))
-            ->assertSee('Nombre actualizado');
+        // Assert
+        $respuesta->assertSee('Nombre actualizado');
     }
 
-    // CA-07: la eliminación pide confirmación
+    // CA-07
     public function test_el_boton_eliminar_pide_confirmacion(): void
     {
+        // Arrange
         $user = User::factory()->create();
-        Tarea::factory()->create(['user_id' => $user->id, 'fecha_inicio' => null, 'fecha_limite' => null]);
+        Tarea::factory()->for($user)->create();
 
-        $this->actingAs($user)->get(route('tareas.index'))->assertSee('confirm(', false);
+        // Act
+        $respuesta = $this->actingAs($user)->get(route('tareas.index'));
+
+        // Assert
+        $respuesta->assertSee('confirm(', false);
     }
 
-    // CA-08: la tarea eliminada deja de aparecer
+    // CA-08
     public function test_tarea_eliminada_deja_de_aparecer_en_el_listado(): void
     {
+        // Arrange
         $user = User::factory()->create();
-        $tarea = Tarea::factory()->create([
-            'user_id' => $user->id,
+        $tarea = Tarea::factory()->for($user)->create([
             'titulo' => 'Se va a borrar',
             'fecha_inicio' => '2026-12-10',
             'fecha_limite' => '2026-12-12',
         ]);
+        $this->actingAs($user)->delete(route('tareas.destroy', $tarea));
 
-        $this->actingAs($user)->delete(route('tareas.destroy', $tarea))->assertRedirect(route('tareas.index'));
+        // Act
+        $respuesta = $this->actingAs($user)->get(route('tareas.index', ['mes' => '2026-12']));
 
-        $this->actingAs($user)
-            ->get(route('tareas.index', ['mes' => '2026-12']))
-            ->assertDontSee('Se va a borrar');
+        // Assert
+        $respuesta->assertDontSee('Se va a borrar');
     }
 }

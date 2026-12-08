@@ -10,43 +10,46 @@ class LogoutTest extends TestCase
 {
     use RefreshDatabase;
 
-    /**
-     * CA-04.1: El usuario autenticado dispone de una opción para cerrar sesión en /privada.
-     */
-    public function test_usuario_autenticado_ve_opcion_cerrar_sesion_en_area_privada(): void
+    // CA-04.1
+    public function test_usuario_autenticado_ve_la_opcion_de_cerrar_sesion(): void
     {
-        $user = User::factory()->create([
-            'email' => 'ana@test.local',
-        ]);
+        // Arrange
+        $user = User::factory()->create();
 
-        $response = $this->actingAs($user)->get('/privada');
+        // Act
+        $respuesta = $this->actingAs($user)->get('/privada');
 
-        $response->assertStatus(200);
-        $response->assertViewIs('privada');
-        $response->assertSee('Cerrar sesión'); 
+        // Assert
+        $respuesta->assertOk()
+            ->assertViewIs('privada')
+            ->assertSee('Cerrar sesión');
     }
 
-    /**
-     * CA-04.2, CA-04.3 y CA-04.4: Al cerrar sesión se invalida la sesión,
-     * redirige a /login y bloquea el acceso posterior a /privada.
-     */
-    public function test_cerrar_sesion_invalida_sesion_y_bloquea_area_privada(): void
+    // CA-04.2 y CA-04.3
+    public function test_cerrar_sesion_invalida_la_sesion_y_redirige_al_login(): void
     {
-        $user = User::factory()->create([
-            'email' => 'ana@test.local',
-        ]);
+        // Arrange
+        $user = User::factory()->create();
 
-        // CA-04.2: Petición POST a /logout
-        $response = $this->actingAs($user)->post(route('logout'));
+        // Act
+        $respuesta = $this->actingAs($user)->post(route('logout'));
 
-        // Verifica que la sesión fue invalidada
+        // Assert
+        $respuesta->assertRedirect('/login');
         $this->assertGuest();
+    }
 
-        // CA-04.3: Redirección al login
-        $response->assertRedirect('/login');
+    // CA-04.4
+    public function test_despues_de_cerrar_sesion_no_se_puede_entrar_al_area_privada(): void
+    {
+        // Arrange
+        $user = User::factory()->create();
+        $this->actingAs($user)->post(route('logout'));
 
-        // CA-04.4: Intentar acceder a /privada después de cerrar sesión redirige a /login
-        $protectedResponse = $this->get('/privada');
-        $protectedResponse->assertRedirect('/login');
+        // Act
+        $respuesta = $this->get('/privada');
+
+        // Assert
+        $respuesta->assertRedirect('/login');
     }
 }
