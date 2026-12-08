@@ -78,6 +78,18 @@ class TareaCrudTest extends TestCase
         ]);
     }
 
+    public function test_un_campo_enviado_como_arreglo_no_rompe_el_formulario(): void
+    {
+        $yo = User::factory()->create();
+
+        $this->actingAs($yo)->from(route('tareas.create'))
+            ->post(route('tareas.store'), $this->datos(['titulo' => ['x'], 'fecha_inicio' => ['x']]))
+            ->assertRedirect(route('tareas.create'))
+            ->assertSessionHasErrors(['titulo', 'fecha_inicio']);
+
+        $this->actingAs($yo)->get(route('tareas.create'))->assertOk();
+    }
+
     public function test_no_se_puede_crear_una_tarea_a_nombre_de_otro_usuario(): void
     {
         $yo = User::factory()->create();

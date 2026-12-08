@@ -13,6 +13,16 @@ class TareaRequest extends FormRequest
         return true;
     }
 
+    // BUG-EXT-02: una fecha enviada como arreglo hacía fallar la regla after_or_equal
+    protected function prepareForValidation(): void
+    {
+        $campos = ['titulo', 'descripcion', 'estado', 'fecha_inicio', 'fecha_limite'];
+
+        $this->merge(collect($this->only($campos))
+            ->map(fn ($valor) => is_array($valor) ? null : $valor)
+            ->all());
+    }
+
     public function rules(): array
     {
         return [
